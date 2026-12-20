@@ -140,6 +140,13 @@ def tool_checks(run: Path):
         rows = list(csv.reader(f))
         csv.writer(g, lineterminator="\n").writerows([rows[0] + ["ScopeStatus", "ScopeRule"]]
                                                        + [r + ["In scope", ""] for r in rows[1:]])
+    dim15 = run / "dim_life_ip4_15.csv"   # CR #28: the IP4-15 layout (optional fields and reinsured shares added)
+    with (e / "dim_life.csv").open(newline="", encoding="utf-8") as f, dim15.open("w", newline="", encoding="utf-8") as g:
+        rows = list(csv.reader(f))
+        new15 = ["Opt_1", "Opt_2", "Opt_3", "Opt_4", "Opt_5", "ReinsuredPct", "ReinsuredPctSource", "TreatyCededPct", "CededPct"]
+        csv.writer(g, lineterminator="\n").writerows(
+            [rows[0] + new15 + ["ScopeStatus", "ScopeRule"]]
+            + [r + ["", "", "", "", "", "1", "Payer not in the policy table: 100%", "", "", "In scope", ""] for r in rows[1:]])
     cells = run / "cells.csv"
     cells.write_text("cell_id,product_type,rating_region,tpa,plan,age,gender,copay_op_diag,nationality_group,maternity_eligible\n"
                      "1,INDIVIDUAL,RGN_A,TPA_RED,P2,33,F,10%,OTHER,N\n2,INDIVIDUAL,RGN_A,TPA_GREEN,P7,75,M,,OTHER,N\n",
@@ -152,6 +159,8 @@ def tool_checks(run: Path):
         ("gates v0 contract check, Merit v7.5.0 (IP4-9, CR #25)", PW + ["gates", "v0", str(e / "dim_life.csv"), "--version", "IP4-9"],
          0, '"OK"'),
         ("gates v0 contract check, Merit v7.8.2 (IP4-11, CR #27)", PW + ["gates", "v0", str(dim11), "--version", "IP4-11"],
+         0, '"OK"'),
+        ("gates v0 contract check, Merit v12.8.0 (IP4-15, CR #28)", PW + ["gates", "v0", str(dim15), "--version", "IP4-15"],
          0, '"OK"'),
         ("gates v1 (all fixtures)", None, 0, None),
         ("gates v2 block consistency", PW + ["gates", "v2", str(FIX / "CAT_BETA" / "spec.json"), "--out", str(run / "v2.csv")], 0, "5 flagged"),

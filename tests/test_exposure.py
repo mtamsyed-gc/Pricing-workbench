@@ -1,4 +1,4 @@
-"""Exposure builder, gate V0 (pinned IP4-8, IP4-9 and IP4-11, and a synthetic contract version with one renamed column),
+"""Exposure builder, gate V0 (pinned IP4-8, IP4-9, IP4-11 and IP4-15, and a synthetic contract version with one renamed column),
 coverage."""
 import csv
 import json
@@ -94,12 +94,63 @@ def test_v0_ip4_11_pinned_ok_and_same_cells():
     assert r["status"] == "WARN" and r["column_diff"]["removed"] == ["ScopeStatus", "ScopeRule"]
 
 
+IP4_15_NEW = ["Opt_1", "Opt_2", "Opt_3", "Opt_4", "Opt_5", "ReinsuredPct", "ReinsuredPctSource", "TreatyCededPct",
+              "CededPct"]          # dim_life columns Merit added from IP4-12 (optional fields) and IP4-13 (reinsured shares)
+
+
+def _ip4_15_dim_life(d):
+    """The EXPO_SYN dim_life in the IP4-15 layout: the IP4-11 layout plus Opt_1-5 and the reinsured shares, filled as
+    Merit writes them with no optional field mapped and no RI tabs (blank; 100% reinsured for the payer)."""
+    out = d / "dim_life_ip4_15.csv"
+    with (D / "dim_life.csv").open(newline="", encoding="utf-8") as f, out.open("w", newline="", encoding="utf-8") as g:
+        r = csv.reader(f)
+        w = csv.writer(g, lineterminator="\n")
+        w.writerow(next(r) + IP4_15_NEW + ["ScopeStatus", "ScopeRule"])
+        for row in r:
+            w.writerow(row + ["", "", "", "", "", "1", "Payer not in the policy table: 100%", "", "", "In scope", ""])
+    return out
+
+
+def test_v0_ip4_15_pinned_ok_and_same_cells():
+    """CR #28: Merit v12.8.0 (IP4-15) is pinned beside IP4-8, IP4-9 and IP4-11. Since IP4-11 dim_life gained the five
+    optional fields (IP4-12) and the four reinsured-share columns (IP4-13), none of which the builder uses; IP4-14 and
+    IP4-15 changed fact_claims only. V0 is OK on the IP4-15 layout and the cells equal those of the IP4-8 run."""
+    pins = {v: json.loads((REPO / "contracts" / f"merit_model_contract_{v}.json").read_text(encoding="utf-8"))
+            for v in ("IP4-11", "IP4-15")}
+    assert pins["IP4-15"]["version"] == "IP4-15"
+    c11 = [c for c, _ in pins["IP4-11"]["tables"]["dim_life"]["columns"]]
+    c15 = [c for c, _ in pins["IP4-15"]["tables"]["dim_life"]["columns"]]
+    assert [c for c in c15 if c not in c11] == IP4_15_NEW and not [c for c in c11 if c not in c15]
+    assert load_field_map()["versions"]["IP4-15"] == load_field_map()["versions"]["IP4-11"]
+    with tmpdir() as d:
+        dl = _ip4_15_dim_life(d)
+        r = check_contract(dl, {"contract_version": "IP4-15"})
+        assert r["status"] == "OK" and r["map_version"] == "IP4-15" and not r["missing"] and r["column_diff"] == {
+            "added": [], "removed": []}
+        ex15 = build_exposure(dl, D / "maps", contract_version="IP4-15", strict=False)
+        ex8 = build_exposure(D / "dim_life.csv", D / "maps", D / "run_manifest.csv", strict=False)
+        assert ex15.v0["status"] == "OK" and ex15.cells.equals(ex8.cells)
+        # IP4-13 and IP4-14 (Merit v8.0.9 to v11.5.0) are not pinned; their dim_life is the IP4-15 one, so V0 warns
+        # only that the version is not pinned: no missing field, no column diff
+        for v in ("IP4-13", "IP4-14"):
+            r = check_contract(dl, {"contract_version": v})
+            assert r["status"] == "WARN" and r["map_version"] == "IP4-15" and not r["missing"]
+            assert r["column_diff"] == {"added": [], "removed": []} and any("not pinned" in m for m in r["messages"])
+        # an IP4-11-layout file declared as IP4-15 is a WARN naming the nine missing columns, never a silent OK
+        r = check_contract(_ip4_11_dim_life(d), {"contract_version": "IP4-15"})
+        assert r["status"] == "WARN" and r["column_diff"]["removed"] == IP4_15_NEW
+
+
 def test_v0_unknown_version_checked_against_latest_pin():
-    """IP4-10 (Merit v7.6.x) is not pinned: V0 warns and checks against the latest version by number (IP4-11), not
-    by string order (which would pick IP4-9)."""
+    """IP4-10 (Merit v7.6.x) is not pinned: V0 warns and checks against the latest version by number (IP4-15 since
+    CR #28), not by string order (which would pick IP4-9). An IP4-11-layout file then shows the nine columns Merit
+    added later as the column diff; no required field is missing."""
     with tmpdir() as d:
         r = check_contract(_ip4_11_dim_life(d), {"contract_version": "IP4-10"})
-        assert r["status"] == "WARN" and r["map_version"] == "IP4-11" and not r["missing"]
+        assert r["status"] == "WARN" and r["map_version"] == "IP4-15" and not r["missing"]
+        assert r["column_diff"] == {"added": [], "removed": IP4_15_NEW}
+        r = check_contract(_ip4_15_dim_life(d), {"contract_version": "IP4-12"})
+        assert r["status"] == "WARN" and r["map_version"] == "IP4-15" and not r["missing"]
         assert r["column_diff"] == {"added": [], "removed": []}
 
 
@@ -110,10 +161,11 @@ def test_v0_synthetic_renamed_column_with_field_map_entry_proceeds():
         r = check_contract(d / "dim_life.csv", {"contract_version": SYN_VERSION}, field_map=fm, contracts_dir=cdir)
         assert r["status"] == "OK" and r["map_version"] == SYN_VERSION
         # field-map entry but contract not pinned (new version): proceed with a warning and the column diff against the
-        # latest pin by number (IP4-11 since CR #27, which also lists the two scope columns this IP4-8-layout file lacks)
+        # latest pin by number (IP4-15 since CR #28, which also lists the scope columns, the optional fields and the
+        # reinsured shares this IP4-8-layout file lacks)
         r = check_contract(d / "dim_life.csv", {"contract_version": SYN_VERSION}, field_map=fm)
         assert r["status"] == "WARN" and r["column_diff"]["added"] == [RENAMED_TO]
-        assert sorted(r["column_diff"]["removed"]) == sorted([RENAMED_FROM, "ScopeStatus", "ScopeRule"])
+        assert sorted(r["column_diff"]["removed"]) == sorted([RENAMED_FROM, "ScopeStatus", "ScopeRule"] + IP4_15_NEW)
         ex = build_exposure(d / "dim_life.csv", D / "maps", contract_version=SYN_VERSION, field_map=fm, strict=False)
         ex0 = build_exposure(D / "dim_life.csv", D / "maps", D / "run_manifest.csv", strict=False)
         assert ex.cells.drop(columns="cell_id").equals(ex0.cells.drop(columns="cell_id"))

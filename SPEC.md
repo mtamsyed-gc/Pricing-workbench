@@ -171,7 +171,7 @@ Rules feed the terms comparison (B and D) and are never used in pricing unless d
 
 ## 5. Exposure model
 
-Source: Merit run outputs (`dim_life`, contract IP4-8, IP4-9 or IP4-11), read-only, pinned contract copies in `contracts/merit_model_contract_IP4-8.json` (Merit up to v7.4.0), `contracts/merit_model_contract_IP4-9.json` (Merit v7.5.0, CR #25: same layout, changed meanings) and `contracts/merit_model_contract_IP4-11.json` (Merit v7.7.0 to v7.8.2, CR #27: additive, dim_life gains ScopeStatus and ScopeRule; the field map is unchanged). Merit v7.6.x runs (IP4-10, not pinned) pass V0 with WARN.
+Source: Merit run outputs (`dim_life`, contract IP4-8, IP4-9, IP4-11 or IP4-15), read-only, pinned contract copies in `contracts/merit_model_contract_IP4-8.json` (Merit up to v7.4.0), `contracts/merit_model_contract_IP4-9.json` (Merit v7.5.0, CR #25: same layout, changed meanings) and `contracts/merit_model_contract_IP4-11.json` (Merit v7.7.0 to v7.8.2, CR #27: additive, dim_life gains ScopeStatus and ScopeRule; the field map is unchanged) and `contracts/merit_model_contract_IP4-15.json` (Merit v11.6.0 to v12.8.0, CR #28: additive since IP4-11, dim_life gains Opt_1 to Opt_5 (IP4-12) and ReinsuredPct, ReinsuredPctSource, TreatyCededPct, CededPct (IP4-13), none read here; IP4-14 and IP4-15 change fact_claims only; the field map is unchanged). Merit v7.6.x runs (IP4-10) and Merit v8.0.4 to v11.5.0 runs (IP4-12 to IP4-14), not pinned, pass V0 with WARN.
 
 `ExposureCell` = aggregation of `dim_life` by the canonical key, carrying:
 - `lives_inforce` (at the snapshot date);
